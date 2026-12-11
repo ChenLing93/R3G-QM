@@ -14,7 +14,7 @@ if [ ! -d "$SRC" ]; then
     exit 1
 fi
 
-echo "==> 1/3 修改默认 LAN IP 与主机名"
+echo "==> 1/4 修改默认 LAN IP 与主机名"
 CFG_GEN="$SRC/package/base-files/files/bin/config_generate"
 if [ ! -f "$CFG_GEN" ]; then
     echo "错误：找不到 $CFG_GEN，源码结构可能变了" >&2
@@ -38,7 +38,7 @@ fi
 echo "    当前值："
 grep -nE "192\.168\.10\.1|5G-QModem" "$CFG_GEN" | head -n 5 | sed 's/^/    /'
 
-echo "==> 2/3 加入 QModem feed"
+echo "==> 2/4 加入 QModem feed"
 # QModem 是 feed（含 luci/ 与 application/ 多个包），官方安装方式就是挂 feed，
 # 直接 git clone 到 package/ 下不会被正确索引。
 if ! grep -qE '^[[:space:]]*src-git[[:space:]]+qmodem[[:space:]]' "$SRC/feeds.conf.default"; then
@@ -49,11 +49,61 @@ else
 fi
 grep -n 'qmodem' "$SRC/feeds.conf.default" | sed 's/^/    /'
 
-echo "==> 3/3 拉取 Aurora 主题（独立 LuCI 包，放进 package/）"
-if [ -d "$SRC/package/luci-theme-aurora" ]; then
-    echo "    已存在 package/luci-theme-aurora，跳过"
+echo "==> 3/4 拉取 MaoFan 主题 + 仪表盘（独立包，放进 package/）"
+# 上游仓库根下是 packages/<四个包>，这里只把包目录搬进源码树的 package/，
+# 不整个 clone 进去——避免把仓库里的 docs/tests/.git 一并带进构建。
+MAOFAN_REPO="https://github.com/huladabang/luci-theme-maofan.git"
+MAOFAN_TMP="$SRC/.maofan-src"
+if [ -d "$MAOFAN_TMP/.git" ]; then
+    echo "    已有 $MAOFAN_TMP，跳过 clone"
 else
-    git clone --depth=1 https://github.com/ChenLing93/luci-theme-aurora.git "$SRC/package/luci-theme-aurora"
+    rm -rf "$MAOFAN_TMP"
+    git clone --depth=1 "$MAOFAN_REPO" "$MAOFAN_TMP"
 fi
+
+for pkg in luci-theme-maofan luci-app-maofan maofan-data maofan-stun; do
+    if [ -d "$MAOFAN_TMP/packages/$pkg" ]; then
+        rm -rf "$SRC/package/$pkg"
+        cp -r "$MAOFAN_TMP/packages/$pkg" "$SRC/package/$pkg"
+        echo "    package/$pkg"
+    else
+        echo "错误：$MAOFAN_TMP/packages/$pkg 不存在（上游目录结构变了？）" >&2
+        exit 1
+    fi
+done
+
+# 主题包里必须带 uci-defaults，否则首启不会切过去，刷完还是 bootstrap
+if [ ! -f "$SRC/package/luci-theme-maofan/root/etc/uci-defaults/30-luci-theme-maofan" ]; then
+    echo "错误：主题包里没有 uci-defaults/30-luci-theme-maofan，默认主题不会生效" >&2
+    exit 1
+fi
+
+echo "==> 4/4 首启默认值：主题切到 MaoFan + 打开软件流量分载"
+# 主题：上游 luci-theme-maofan 的 uci-defaults 只「注册」主题，注释写着
+# 「Activation is explicit, preserving the current choice」——它不替你切过去。
+# 不自己指一下 mediaurlbase，刷完还是原来那套（bootstrap/argon），等于白装。
+#
+# 加速：MT7621 上没有 NSS 那种网络子系统，MediaTek 自家的 HNAT/PPE 硬件卸载也没合进主线内核，
+# ImmortalWrt 24.10 的 ramips 里也找不到相关补丁。实际能用的只有 nftables flowtable
+# （软件快速路径，firewall4 已依赖 kmod-nft-offload）。
+# 硬件那个开关（flow_offloading_hw）不要开：驱动不支持，开了没有任何效果。
+DEFAULTS="$SRC/package/base-files/files/etc/uci-defaults/99-r3g-defaults"
+mkdir -p "$(dirname "$DEFAULTS")"
+cat > "$DEFAULTS" <<'EOF'
+#!/bin/sh
+# 默认主题：MaoFan
+uci -q set luci.themes.Maofan='/luci-static/maofan'
+uci -q set luci.main.mediaurlbase='/luci-static/maofan'
+uci commit luci
+
+# 软件流量分载（MT7621 只有这个是真的加速，硬件分载别开）
+[ -f /etc/config/firewall ] || exit 0
+uci -q get firewall.@defaults[0] >/dev/null || exit 0
+uci -q set firewall.@defaults[0].flow_offloading='1'
+uci commit firewall
+exit 0
+EOF
+command -v chmod >/dev/null 2>&1 && chmod +x "$DEFAULTS"
+echo "    已写入 $DEFAULTS"
 
 echo "==> diy.sh 执行完成"

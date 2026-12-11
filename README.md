@@ -31,7 +31,9 @@
 
 ## 内置插件
 
-- 🎨 **Aurora 主题**（`luci-theme-aurora`）
+- 🐱 **MaoFan 猫点饭主题**（`luci-theme-maofan`，首启自动设为默认主题）
+- 📊 **MaoFan 仪表盘**（`luci-app-maofan`，家庭网络首页：实时连接、终端列表、流量曲线、静态 IP 记忆）
+  - 依赖 `maofan-data`（采集后端）与 `maofan-stun`（NAT 类型探测，C 写的、按架构编译）
 - 📶 **QModem**（`luci-app-qmodem-next`，4G/5G 模组管理：状态、锁频、SIM 切换、短信）
 - 🔗 **UPnP**
 - 💬 **WeChatPush** 微信推送
@@ -66,6 +68,18 @@ DISTRIB_DESCRIPTION='ImmortalWrt 24.10-SNAPSHOT 20261111-0155'
 ```
 
 LuCI **状态 → 概览** 里的「固件版本」显示的就是这一串，刷完机一眼能看出是哪一次编的。CI 在编译结束后会回读 rootfs 里的这个文件，对不上就直接失败、不发版。
+
+## 关于「加速」：MT7621 没有 NSS 等价物
+
+NSS 是高通 IPQ 系列的网络子系统（独立核心 + 固件里做 NAT/WiFi 卸载），**MT7621 上没有对应硬件**。MediaTek 自家的 HNAT/PPE 硬件 NAT 只在厂商 SDK 里，没合进主线内核，ImmortalWrt 24.10 的 ramips 目录下也搜不到相关补丁。所以本固件：
+
+| 手段 | 状态 |
+| :--- | :--- |
+| **软件流量分载**（nftables flowtable） | **默认打开**，`diy.sh` 写进 `/etc/uci-defaults/99-r3g-defaults`，首启生效 |
+| 硬件流量分载（`flow_offloading_hw`） | **别开**：mt7621 驱动不支持 PPE offload，开了不会更快 |
+| SFE / shortcut-fe（turboacc） | 24.10 的 feed 里没有维护版本，不引入 |
+| 全锥 NAT / BBR | 与加速无关，需要再单独加包 |
+| WiFi 侧（MT7603/MT7612 是 PCIe 网卡） | 没有 offload，5G 吞吐上限就是这颗单核 880MHz 的转发能力 |
 
 ## 刷机提醒
 

@@ -104,7 +104,10 @@ jobs:
           cd immortalwrt
 
           REQUIRED="
-          CONFIG_PACKAGE_luci-theme-aurora
+          CONFIG_PACKAGE_luci-theme-maofan
+          CONFIG_PACKAGE_luci-app-maofan
+          CONFIG_PACKAGE_maofan-data
+          CONFIG_PACKAGE_maofan-stun
           CONFIG_PACKAGE_luci-app-qmodem-next
           CONFIG_PACKAGE_luci-app-upnp
           CONFIG_PACKAGE_luci-app-wechatpush
@@ -271,7 +274,9 @@ jobs:
 
             | 插件 | 说明 |
             | :--- | :--- |
-            | 🎨 **Aurora (luci-theme-aurora)** | 现代风格的 LuCI 主题 |
+            | 🐱 **MaoFan 猫点饭 (luci-theme-maofan)** | 现代极简主题，首启即设为默认主题 |
+            | 📊 **MaoFan 仪表盘 (luci-app-maofan)** | 家庭网络首页：实时连接、终端列表、流量曲线、静态 IP 记忆 |
+            | 📡 **maofan-data / maofan-stun** | 仪表盘的数据采集后端 + NAT 类型探测 |
             | 📶 **QModem (luci-app-qmodem-next)** | 4G/5G 模组管理：状态、锁频、SIM 切换、短信 |
             | 🔗 **UPnP** | 通用即插即用 |
             | 💬 **WeChatPush** | 微信推送（离线、掉线提醒） |
